@@ -18,14 +18,15 @@
 		pf: "De exemplu: RCA și CASCO pentru un autoturism din 2020, apartament în Timișoara.",
 	};
 
-	const validator = new JustValidate(form, {
+	// The firm/person switch must work even when the validation library failed to load.
+	const validator = window.JustValidate ? new JustValidate(form, {
 		errorFieldCssClass: "is-invalid",
 		errorFieldStyle: {},
 		errorLabelCssClass: "field-error",
 		errorLabelStyle: {},
 		focusInvalidField: true,
 		validateBeforeSubmitting: false,
-	});
+	}) : null;
 
 	function clientType() {
 		return form.querySelector(".client:checked").value;
@@ -62,7 +63,9 @@
 			}
 		}
 
-		validator.showErrors(errors);
+		if (validator) {
+			validator.showErrors(errors);
+		}
 	}
 
 	function collectData() {
@@ -90,10 +93,10 @@
 
 			if (response.ok) {
 				form.reset();
-				validator.refresh();
+				validator?.refresh();
 				toggleFirma(true);
 				inputs.mesaj.placeholder = placeholders.pj;
-				showStatus("Mulțumim! Am primit cererea și te contactăm în cel mai scurt timp.");
+				showStatus("Mulțumim! Am primit cererea. Te contactăm la numărul dat, de luni până vineri, între 9:00 și 18:00.");
 				return;
 			}
 
@@ -109,18 +112,35 @@
 		}
 	}
 
+	function syncClient() {
+		toggleFirma(isCompany());
+		inputs.mesaj.placeholder = placeholders[clientType()];
+	}
+
 	form.addEventListener("change", (event) => {
 		if (!event.target.classList.contains("client")) {
 			return;
 		}
 
-		toggleFirma(isCompany());
-		inputs.mesaj.placeholder = placeholders[clientType()];
+		syncClient();
 
-		if (validator.isSubmitted) {
+		if (validator?.isSubmitted) {
 			validator.revalidateField(".firma");
 		}
 	});
+
+	// The browser can restore "Persoană fizică" on reload or back without firing change.
+	syncClient();
+	window.addEventListener("pageshow", syncClient);
+
+	if (!validator) {
+		// Without client-side checks the server still validates every field.
+		form.addEventListener("submit", (event) => {
+			event.preventDefault();
+			send();
+		});
+		return;
+	}
 
 	validator
 		.addField(".nume", [
@@ -147,7 +167,7 @@
 			{ rule: "maxLength", value: 5000, errorMessage: "Mesajul poate avea cel mult 5000 de caractere" },
 		])
 		.onFail(() => {
-			showStatus("Verifică câmpurile marcate cu roșu");
+			showStatus("Cererea nu a fost trimisă. Verifică mesajele de sub câmpuri.");
 		})
 		.onSuccess(() => {
 			send();
